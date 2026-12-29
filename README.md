@@ -37,14 +37,32 @@ Klicke einfach oben auf den blauen **„Open in Home Assistant“**-Button und b
 
 ---
 
-## ⚙️ Optionale Helfer
+## ✅ To-do: Optionale Helfer anlegen
 
-Für die vollständige Zustandssicherung kannst du unter **Einstellungen → Geräte & Dienste → Helfer** zwei Helfer anlegen:
+Die Helfer sind **optional** – das Blueprint läuft auch ohne sie. Du brauchst sie nur, wenn du verhindern möchtest, dass ein zweiter Rauchmelder die Sicherung überschreibt, oder wenn du die Lautstärken deiner Sprachassistenten nach dem Alarm wiederherstellen willst.
 
-| Typ | Beispiel-Name | Funktion |
-| :--- | :--- | :--- |
-| `input_boolean` | `Feueralarm aktiv` | Verhindert, dass der Ursprungszustand bei einem zweiten Rauchmelder überschrieben wird. |
-| `input_text` | `Lautstärken Sprachassistenten` | Speichert die vorherigen Lautstärken als JSON unter der jeweiligen `entity_id`. |
+### 1. Helfer „Feueralarm aktiv“ (`input_boolean`)
+- **Wo anlegen:** *Einstellungen → Geräte & Dienste → Helfer → + Helfer erstellen → Toggle*
+- **Name:** `Feueralarm aktiv`
+- **Symbol (optional):** `mdi:fire-alert`
+- **Zweck:** Verhindert, dass die gesicherte Szene beim Auslösen eines zweiten Melders überschrieben wird.
+
+### 2. Helfer „Lautstärken Sprachassistenten“ (`input_text`)
+- **Wo anlegen:** *Einstellungen → Geräte & Dienste → Helfer → + Helfer erstellen → Text*
+- **Name:** `Lautstärken Sprachassistenten`
+- **Maximale Länge:** **`255` Zeichen** (wichtig: bei vielen Lautsprechern kann JSON sonst abgeschnitten werden – alternativ per `input_text` nur wenige Player sichern oder ein eigenes Skript/Template nutzen)
+- **Format:** `Text`
+- **Zweck:** Speichert die ursprünglichen Lautstärken als JSON unter der jeweiligen `entity_id` (z. B. `{"media_player.wohnzimmer": 0.3}`).
+
+### 3. Scene-ID prüfen (`scene.create`)
+- Im Blueprint ist standardmäßig `vor_brandalarm_zustand` hinterlegt.
+- Nur Kleinbuchstaben und Unterstriche verwenden (keine Leerzeichen oder Sonderzeichen).
+
+### 4. Nach dem Anlegen im Blueprint verknüpfen
+- Automation aus dem Blueprint erstellen/bearbeiten.
+- **Helfer "Feueralarm aktiv"** → `input_boolean.feueralarm_aktiv` auswählen.
+- **Helfer "Lautstärken Sprachassistenten"** → `input_text.lautstarken_sprachassistenten` auswählen.
+- **Verifikation:** Beim Test-Auslösen (oder probeweisen Ausführen) prüfen, ob der `input_boolean` auf `on` springt und im `input_text` unter *Entwicklerwerkzeuge → Zustände* gültiges JSON steht.
 
 ---
 
