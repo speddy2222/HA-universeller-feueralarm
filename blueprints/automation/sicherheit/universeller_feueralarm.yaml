@@ -1,0 +1,403 @@
+blueprint:
+  name: "Sicherheit: Universeller Feueralarm"
+  description: >-
+    Reagiert auf Rauchmelder (Binary-Sensoren mit device_class "smoke" oder
+    Status-Sensoren wie z. B. bei Homematic IP). Sichert zuerst den
+    Ursprungszustand (Scene + optional Lautstärken der Sprachassistenten) und
+    führt danach parallel alle konfigurierten Sicherheitsaktionen,
+    Benachrichtigungen und Sprachdurchsagen aus.
+
+
+    Hinweis zu den Helfern (optional):
+
+    - Ein input_boolean ("Feueralarm aktiv") verhindert, dass der
+      Ursprungszustand bei einem zweiten auslösenden Melder überschrieben wird.
+
+    - Ein input_text ("Lautstärken Sprachassistenten") sichert die
+      ursprünglichen Lautstärken als JSON unter der jeweiligen Entity-ID
+      (z. B. {"media_player.wohnzimmer": 0.3}) für eine spätere
+      Entwarnungs-Automation.
+
+
+    Template-Platzhalter in Titel & Nachricht:
+
+    - {{ name }} = Gerätename des auslösenden Melders
+
+    - {{ area }} = Bereich (Raum) des auslösenden Melders
+  domain: automation
+  input:
+    # --- 1. Auslöser ---
+    smoke_sensors:
+      name: Rauchmelder-Sensoren
+      description: >-
+        Wähle deine Rauchmelder (entweder binary_sensor mit Geräteklasse Rauch
+        oder sensor wie z. B. *_alarmstatus).
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: binary_sensor
+              device_class: smoke
+            - domain: sensor
+    alarm_state:
+      name: Auslösender Zustand
+      description: >-
+        Standard ist "on" für binary_sensor (z. B. Zigbee/Z-Wave/MQTT) oder
+        "primary_alarm" für Homematic IP. Eigene Werte sind möglich.
+      default: "on"
+      selector:
+        select:
+          options:
+            - "on"
+            - "primary_alarm"
+            - "secondary_alarm"
+          custom_value: true
+
+    # --- 2. Zustandssicherung ---
+    alarm_active_helper:
+      name: Helfer "Feueralarm aktiv" (optional)
+      description: >-
+        Input-Boolean, der verhindert, dass der Ursprungszustand bei einem
+        zweiten auslösenden Melder überschrieben wird.
+      default: []
+      selector:
+        entity:
+          domain: input_boolean
+    assistant_volumes_helper:
+      name: Helfer "Lautstärken Sprachassistenten" (optional)
+      description: >-
+        Input-Text zum Sichern der ursprünglichen Lautstärken als JSON unter
+        der jeweiligen Entity-ID.
+      default: []
+      selector:
+        entity:
+          domain: input_text
+    snapshot_scene_id:
+      name: Scene-ID für die Sicherung
+      description: Interne ID für scene.create (nur Kleinbuchstaben und Unterstriche).
+      default: vor_brandalarm_zustand
+      selector:
+        text: {}
+
+    # --- 3. Sicherheitsaktionen (alle optional) ---
+    locks:
+      name: Türschlösser (optional)
+      default: []
+      selector:
+        entity:
+          domain: lock
+          multiple: true
+    covers:
+      name: Rollläden & Markisen (optional)
+      default: []
+      selector:
+        entity:
+          domain: cover
+          multiple: true
+    lights:
+      name: Lampen / Lichtgruppen (optional)
+      default: []
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    switches_off:
+      name: Schalter zum Ausschalten (optional)
+      default: []
+      selector:
+        entity:
+          domain: switch
+          multiple: true
+    lawn_mowers:
+      name: Mähroboter (optional)
+      default: []
+      selector:
+        entity:
+          domain: lawn_mower
+          multiple: true
+
+    # --- 4. Benachrichtigungen ---
+    notification_title:
+      name: Benachrichtigungs-Titel
+      default: "🚨 FEUERALARM AUSGELÖST! 🚨"
+      selector:
+        text: {}
+    notification_message:
+      name: Benachrichtigungs-Text
+      description: >-
+        Nutze {{ area }} für den Raum/Bereich und {{ name }} für den
+        Gerätenamen des auslösenden Melders.
+      default: "Rauch erkannt im Bereich {{ area }}! Auslöser: {{ name }}"
+      selector:
+        text:
+          multiline: true
+
+    telegram_enabled:
+      name: Telegram senden (optional)
+      default: false
+      selector:
+        boolean: {}
+    telegram_chat_id:
+      name: Telegram Chat-ID (optional)
+      description: >-
+        Leer lassen für Standard-Empfänger aus der Konfiguration.
+        Für bestimmten Chat/Gruppe die ID eintragen (z. B. 123456789).
+      default: ""
+      selector:
+        text: {}
+
+    notify_services:
+      name: "Notify-Dienste: HA App, WhatsApp, E-Mail, etc. (optional)"
+      description: >-
+        Trage hier einen oder mehrere notify-Dienste ein (je Zeile oder per
+        Komma getrennt), z. B.:
+        notify.mobile_app_iphone, notify.whatsapp, notify.email
+      default: ""
+      selector:
+        text:
+          multiline: true
+
+    extra_notification_actions:
+      name: Weitere eigene Benachrichtigungs-Aktionen (optional)
+      description: >-
+        Für Dienste, die keine Standard-notify-Aktion nutzen (z. B. Signal,
+        Pushover, Gotify oder eigene Skripte).
+      default: []
+      selector:
+        action: {}
+
+    # --- 5. Sprachassistenten & Durchsagen (optional) ---
+    assistant_players:
+      name: Sprachassistenten / Media Player (optional)
+      default: []
+      selector:
+        entity:
+          domain: media_player
+          multiple: true
+    assistant_volume:
+      name: Durchsage-Lautstärke (%)
+      default: 70
+      selector:
+        number:
+          min: 10
+          max: 100
+          step: 5
+          unit_of_measurement: "%"
+    announcement_actions:
+      name: Sprachdurchsage-Aktionen (optional)
+      default: []
+      selector:
+        action: {}
+
+variables:
+  var_locks: !input locks
+  var_covers: !input covers
+  var_lights: !input lights
+  var_switches_off: !input switches_off
+  var_mowers: !input lawn_mowers
+  var_assistants: !input assistant_players
+  var_assistant_volume: !input assistant_volume
+  var_snapshot_scene_id: !input snapshot_scene_id
+  var_alarm_active_helper: !input alarm_active_helper
+  var_assistant_volumes_helper: !input assistant_volumes_helper
+  var_notif_title: !input notification_title
+  var_notif_message: !input notification_message
+  var_telegram_enabled: !input telegram_enabled
+  var_telegram_chat_id: !input telegram_chat_id
+  var_notify_services: !input notify_services
+
+triggers:
+  - trigger: state
+    entity_id: !input smoke_sensors
+    to: !input alarm_state
+    id: Rauch erkannt
+
+conditions: []
+
+actions:
+  - alias: Ursprungszustand sichern (nur beim ersten Auslöser)
+    if:
+      - condition: template
+        value_template: >-
+          {{ (var_alarm_active_helper | length == 0) or is_state(var_alarm_active_helper, 'off') }}
+    then:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ (var_lights | length + var_covers | length + var_locks | length + var_switches_off | length) > 0 }}
+        then:
+          - action: scene.create
+            continue_on_error: true
+            data:
+              scene_id: "{{ var_snapshot_scene_id }}"
+              snapshot_entities: >-
+                {% set ns = namespace(entities=[]) %}
+                {% for e in var_lights %}
+                  {% set members = state_attr(e, 'entity_id') %}
+                  {% if members is iterable and members is not string %}
+                    {% set ns.entities = ns.entities + members %}
+                  {% else %}
+                    {% set ns.entities = ns.entities + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {% for e in var_covers %}
+                  {% set members = state_attr(e, 'entity_id') %}
+                  {% if members is iterable and members is not string %}
+                    {% set ns.entities = ns.entities + members %}
+                  {% else %}
+                    {% set ns.entities = ns.entities + [e] %}
+                  {% endif %}
+                {% endfor %}
+                {{ (ns.entities + var_locks + var_switches_off) | unique | list }}
+      - if:
+          - condition: template
+            value_template: "{{ var_assistants | length > 0 and var_assistant_volumes_helper | length > 0 }}"
+        then:
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: "{{ var_assistant_volumes_helper }}"
+            data:
+              value: >-
+                {% set ns = namespace(vols={}) %}
+                {% for player in var_assistants %}
+                  {% set ns.vols = dict(ns.vols, **{player: state_attr(player, 'volume_level') | float(0.3)}) %}
+                {% endfor %}
+                {{ ns.vols | tojson }}
+      - if:
+          - condition: template
+            value_template: "{{ var_alarm_active_helper | length > 0 }}"
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: "{{ var_alarm_active_helper }}"
+
+  - parallel:
+      - alias: Türschlösser aufschließen (falls abgeschlossen)
+        if:
+          - condition: template
+            value_template: "{{ var_locks | length > 0 }}"
+        then:
+          - repeat:
+              for_each: "{{ var_locks }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ is_state(repeat.item, 'locked') }}"
+                  then:
+                    - action: lock.unlock
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ repeat.item }}"
+
+      - alias: Rollläden & Markisen hochfahren
+        if:
+          - condition: template
+            value_template: "{{ var_covers | length > 0 }}"
+        then:
+          - action: cover.open_cover
+            continue_on_error: true
+            target:
+              entity_id: "{{ var_covers }}"
+
+      - alias: Alle gewählten Lampen einschalten (100 %)
+        if:
+          - condition: template
+            value_template: "{{ var_lights | length > 0 }}"
+        then:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: "{{ var_lights }}"
+            data:
+              brightness_pct: 100
+
+      - alias: Schalter / Klimaanlagen ausschalten
+        if:
+          - condition: template
+            value_template: "{{ var_switches_off | length > 0 }}"
+        then:
+          - action: switch.turn_off
+            continue_on_error: true
+            target:
+              entity_id: "{{ var_switches_off }}"
+
+      - alias: Mähroboter zur Ladestation schicken
+        if:
+          - condition: template
+            value_template: "{{ var_mowers | length > 0 }}"
+        then:
+          - action: lawn_mower.dock
+            continue_on_error: true
+            target:
+              entity_id: "{{ var_mowers }}"
+
+      - alias: Telegram-Warnung senden
+        if:
+          - condition: template
+            value_template: "{{ var_telegram_enabled }}"
+        then:
+          - if:
+              - condition: template
+                value_template: "{{ var_telegram_chat_id | trim | length > 0 }}"
+            then:
+              - action: telegram_bot.send_message
+                continue_on_error: true
+                data:
+                  target: "{{ var_telegram_chat_id | trim }}"
+                  title: "<b>{{ var_notif_title }}</b>"
+                  parse_mode: html
+                  message: >-
+                    {% set name = device_attr(trigger.entity_id, 'name_by_user') or device_attr(trigger.entity_id, 'name') or 'Unbekannt' %}
+                    {% set area = area_name(trigger.entity_id) or 'Unbekannt' %}
+                    {{ var_notif_message | replace('{{ name }}', name) | replace('{{ area }}', area) }}
+            else:
+              - action: telegram_bot.send_message
+                continue_on_error: true
+                data:
+                  title: "<b>{{ var_notif_title }}</b>"
+                  parse_mode: html
+                  message: >-
+                    {% set name = device_attr(trigger.entity_id, 'name_by_user') or device_attr(trigger.entity_id, 'name') or 'Unbekannt' %}
+                    {% set area = area_name(trigger.entity_id) or 'Unbekannt' %}
+                    {{ var_notif_message | replace('{{ name }}', name) | replace('{{ area }}', area) }}
+
+      - alias: Notify-Dienste ausführen (HA App, WhatsApp, E-Mail, etc.)
+        if:
+          - condition: template
+            value_template: "{{ var_notify_services | trim | length > 0 }}"
+        then:
+          - repeat:
+              for_each: >-
+                {{ var_notify_services | replace('\n', ',') | split(',') | map('trim') | reject('equalto', '') | list }}
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: "{{ var_notif_title }}"
+                    message: >-
+                      {% set name = device_attr(trigger.entity_id, 'name_by_user') or device_attr(trigger.entity_id, 'name') or 'Unbekannt' %}
+                      {% set area = area_name(trigger.entity_id) or 'Unbekannt' %}
+                      {{ var_notif_message | replace('{{ name }}', name) | replace('{{ area }}', area) }}
+
+      - alias: Weitere eigene Benachrichtigungs-Aktionen ausführen
+        choose: []
+        default: !input extra_notification_actions
+
+      - alias: Sprachdurchsagen auf Sprachassistenten ausführen
+        continue_on_error: true
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ var_assistants | length > 0 }}"
+            then:
+              - action: media_player.volume_set
+                continue_on_error: true
+                target:
+                  entity_id: "{{ var_assistants }}"
+                data:
+                  volume_level: "{{ var_assistant_volume / 100 }}"
+          - choose: []
+            default: !input announcement_actions
+
+mode: single
